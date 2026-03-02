@@ -927,7 +927,29 @@ static int __cmmCtItfRegister(struct RtEntry *route, const char *dir)
 			}
 		}
 		else
-			route->phys_oifindex = route->oifindex;
+		{
+#ifdef VLAN_FILTER
+			/* Check if output interface is a bridge VLAN
+			 * sub-interface (e.g. br-lan.4). If so, resolve the
+			 * physical egress port through the parent bridge. */
+			struct interface *oif_itf = __itf_find(route->oifindex);
+			if (oif_itf && oif_itf->phys_ifindex != oif_itf->ifindex
+			    && __itf_is_bridge(oif_itf->phys_ifindex) > 0)
+			{
+				int orig_oifindex = route->oifindex;
+				route->oifindex = oif_itf->phys_ifindex;
+				rc = cmmBrToFF(route);
+				route->oifindex = orig_oifindex;
+				if (rc < 0)
+				{
+					cmm_print(DEBUG_ERROR, "%s: route %s bridge vlan output interface lookup failed\n", __func__, dir);
+					goto err;
+				}
+			}
+			else
+#endif
+				route->phys_oifindex = route->oifindex;
+		}
 
 		route->flags &= ~CHECK_BRIDGE_PORT;
 	}
